@@ -182,11 +182,13 @@ jobs:
 
       - name: Download the lein script
         id: lein-script
-        # The script names the jar version, so its hash is the cache key below:
-        # a new stable release changes the hash and saves a new cache.
+        # The script names the jar version, so its hash is the cache key below.
+        # Pinned to a release tag, not the stable branch: on 2026-12-01 stable
+        # moved to 2.13.1 but kept the 2.12.0 jar checksum, and every job
+        # failed the jar's checksum check. To upgrade, change the tag here.
         run: |
           sudo curl -fsSL --retry 5 --retry-all-errors -o /usr/local/bin/lein \
-            https://raw.githubusercontent.com/technomancy/leiningen/stable/bin/lein
+            https://raw.githubusercontent.com/technomancy/leiningen/2.12.0/bin/lein
           sudo chmod +x /usr/local/bin/lein
           echo "sha=$(sha256sum /usr/local/bin/lein | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
