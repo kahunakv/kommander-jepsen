@@ -43,6 +43,19 @@ public sealed class ClusterService(IRaft raft, HarnessOptions options, ILogger<C
     /// </remarks>
     private static readonly TimeSpan LeaveDeadline = TimeSpan.FromSeconds(20);
 
+    /// <summary>
+    /// <c>JoinTimeout</c> for a node that boots from static discovery: longer than any run.
+    /// </summary>
+    /// <remarks>
+    /// Such a node waits for a system-partition leader, and the nemesis decides how long that
+    /// takes. With Kommander's default of 60 s, a majority that is down long enough makes the
+    /// *surviving* nodes give up and exit, which is a fault nobody injected. In run 47651710815
+    /// those were the only two nodes with a complete log. A node that never initializes is still
+    /// caught: the setup wait, or the convergence wait at the end of the run, reports it.
+    /// A <c>--join-existing</c> node keeps the default, because its join has a cluster to answer it.
+    /// </remarks>
+    public static readonly TimeSpan StaticJoinTimeout = TimeSpan.FromDays(1);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Yield before touching Raft so the host can get on with binding
@@ -69,6 +82,16 @@ public sealed class ClusterService(IRaft raft, HarnessOptions options, ILogger<C
         catch (OperationCanceledException)
         {
             // Shutting down mid-join.
+        }
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+        {
+            // Exit now. An exception that leaves ExecuteAsync makes the host shut down gracefully,
+            // and that can take 30 s. During it the node refuses connections but still sends vote
+            // requests, so its peers count it as alive, and the nemesis's :start does nothing
+            // because the process is "already running". Written to stderr because the console
+            // logger is asynchronous and Exit can drop its last lines.
+            Console.Error.WriteLine("Kommander Jepsen harness: join failed, exiting: {0}", ex);
+            Environment.Exit(1);
         }
     }
 

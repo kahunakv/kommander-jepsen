@@ -211,6 +211,14 @@ public sealed class MembershipResponse
     public string LocalRole { get; set; } = "";
     public string LocalEndpoint { get; set; } = "";
     public bool Joined { get; set; }
+
+    /// <summary>
+    /// Whether the node has applied the partition map. <see cref="LocalRole"/> does not say so:
+    /// Kommander reports Voter from boot until a roster is committed (version 0), and
+    /// <see cref="Joined"/> is true as soon as the node has registered with discovery.
+    /// </summary>
+    public bool Initialized { get; set; }
+
     public List<MemberDto> Members { get; set; } = [];
 }
 
@@ -769,7 +777,8 @@ public sealed class Api(IRaft raft, StateMachine sm, HarnessOptions options, IHt
             MembershipVersion = membership.MembershipVersion,
             LocalRole = raft.LocalRole.ToString(),
             LocalEndpoint = raft.GetLocalEndpoint(),
-            Joined = raft.Joined
+            Joined = raft.Joined,
+            Initialized = raft.IsInitialized
         };
 
         foreach (ClusterMember m in membership.Members)

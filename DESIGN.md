@@ -117,7 +117,20 @@ waiting to bind, every node blocks forever with no port open and no error.
 
 The consequence for tests is that a node answers `/health` long before it is
 useful, so `kommander.db/await-cluster!` waits for a committed **Voter** role,
-not for the port.
+not for the port. The role alone is not enough: Kommander reports `Voter` for
+every node until a roster is committed. The check therefore also requires a
+roster version above 0 and a node that has applied the partition map.
+
+## A node must not exit unless the nemesis stops it
+
+A node that boots from static discovery waits in `JoinCluster` for a leader.
+Kommander stops that wait after 60 s by default, and the nemesis can keep a
+majority down for longer. The harness sets a timeout longer than any run, so a
+surviving node does not exit because of a fault on its peers.
+
+If a join does fail, the harness exits immediately. A graceful host shutdown can
+take 30 s. During that time the node refuses connections but still sends vote
+requests, and `:start` does nothing because the process still exists.
 
 ## Partitions are 1..N inclusive; 0 is the system partition
 

@@ -64,6 +64,9 @@ RaftConfiguration configuration = new()
     }
 };
 
+if (!opts.JoinExisting)
+    configuration.JoinTimeout = ClusterService.StaticJoinTimeout;
+
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.Logging.AddSimpleConsole(o =>

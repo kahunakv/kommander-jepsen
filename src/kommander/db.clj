@@ -190,8 +190,8 @@
 ;; ---------------------------------------------------------------------------
 
 (defn membership
-  "The roster as seen by `node`: {:version long :members #{endpoint} :role str},
-  or nil if the node cannot be reached.
+  "The roster as seen by `node`: {:version long :members #{endpoint} :role str
+  :initialized? bool}, or nil if the node cannot be reached.
 
   The roster is *changed* through the process lifecycle (--join-existing,
   --graceful-leave-on-shutdown), never through this endpoint — Kommander
@@ -200,9 +200,10 @@
   (try+
     (let [r (kc/membership node)]
       (when (= 200 (:http-status r))
-        {:version (:membershipVersion r)
-         :members (set (map :endpoint (:members r)))
-         :role    (:localRole r)}))
+        {:version      (:membershipVersion r)
+         :members      (set (map :endpoint (:members r)))
+         :role         (:localRole r)
+         :initialized? (:initialized r)}))
     (catch Object _ nil)))
 
 (defn up?
@@ -214,12 +215,27 @@
     (= 200 (:http-status (kc/health node)))
     (catch Object _ false)))
 
+(defn committed-voter?
+  "Does this `membership` map describe a Voter in a committed roster, on a node
+  that has applied the partition map?
+
+  The role alone does not say so. Until a roster is committed (version 0)
+  Kommander reports *every* node as a Voter, so a check on the role passes as
+  soon as the port answers. That let the nemesis kill a majority in the same
+  millisecond the first leader was elected (run 47651710815), and it reported a
+  wiped node as rejoined about nine seconds before its promotion."
+  [{:keys [version role initialized?]}]
+  (boolean (and version
+                (pos? version)
+                (= "Voter" role)
+                initialized?)))
+
 (defn voter?
   "Has `node` been committed to the roster as a Voter? Strictly stronger than
   `up?`: a node answers HTTP while it is still catching up as a Learner, and for
   several seconds at boot before the system partition even has a leader."
   [node]
-  (= "Voter" (:role (membership node))))
+  (committed-voter? (membership node)))
 
 (defn await-cluster!
   "Blocks until `node` is a committed Voter.
@@ -261,7 +277,7 @@
   (let [expected (count (:nodes test))]
     (every? (fn [node]
               (when-let [m (membership node)]
-                (and (= "Voter" (:role m))
+                (and (committed-voter? m)
                      (= expected (count (:members m))))))
             (:nodes test))))
 
